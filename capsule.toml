@@ -1,0 +1,11 @@
+[capsule]
+name        = "ascii"
+version     = "0.1.0"
+description = "Zero-capability ASCII art for Crush programs: figlet-style banner text (block and mini fonts), framed boxes, labeled rules, and built-in sprites."
+entry       = "src/ascii.crush"
+language    = "crush"
+category    = "library"
+
+[capabilities]
+required = []
+optional = []
