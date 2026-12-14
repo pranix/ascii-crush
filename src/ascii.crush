@@ -1,0 +1,398 @@
+// ascii.crush -- zero-capability ASCII art for Crush programs.
+//
+//   import ascii { ascii_banner, ascii_box, ascii_rule, ascii_art }
+//
+//   print(ascii_banner("HI", "block"))
+//   print(ascii_box("hello", "rounded"))
+//
+// Banner fonts: "block" (5 rows) and "mini" (3 rows), hand-drawn
+// below. Charset: A-Z, 0-9, space and . , ! ? ' - : / ; lowercase
+// maps to uppercase; any other character (including non-ASCII)
+// renders as the ? glyph. Glyphs are joined with one space column
+// and trailing spaces are trimmed per row. Empty text renders as
+// the empty string.
+//
+// Box styles: "ascii" (+-+|), "rounded", "double", "heavy" (the
+// last three use Unicode box-drawing characters). One space of
+// padding on each side; lines are padded to equal width, measured
+// in characters, not bytes. A trailing newline in the text does
+// not add an empty framed line; empty text frames one empty line.
+//
+// ascii_rule(width, label) draws a horizontal rule of exactly
+// `width` characters; a non-empty label is centered as " label "
+// (extra fill goes on the right when the split is odd). When
+// width < label length + 4 the label alone is returned, so the
+// label is never clipped. An empty label and width < 1 give "".
+//
+// Sprites: cat, coffee, heart, rocket, star (ascii_art_names()).
+//
+// Error convention: functions return a string starting with
+// "error:" for an unknown font, style or sprite name instead of
+// throwing, so callers can print it and exit 1. Results never end
+// with a newline; print() adds one.
+//
+// Capabilities: none. Pure string-in/string-out, stdlib only.
+// Crush 0.13.0 string indexing is mixed (len/index_of/substring
+// byte-indexed, char_at char-indexed), so every helper below is
+// char-wise via char_at and user text is never byte-sliced.
+
+fn nl() {
+    return str.chr(10)
+}
+
+fn char_len(s) {
+    let n = 0
+    while str.char_at(s, n) != "" {
+        n = n + 1
+    }
+    return n
+}
+
+fn first_chars(s, k) {
+    let out = ""
+    let i = 0
+    while i < k {
+        let ch = str.char_at(s, i)
+        if ch == "" { return out }
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn repeat_str(s, n) {
+    let out = ""
+    let i = 0
+    while i < n {
+        out = out + s
+        i = i + 1
+    }
+    return out
+}
+
+fn pad_right_chars(s, width) {
+    let missing = width - char_len(s)
+    if missing <= 0 { return s }
+    return s + repeat_str(" ", missing)
+}
+
+fn rtrim_spaces(s) {
+    let n = char_len(s)
+    while n > 0 && str.char_at(s, n - 1) == " " {
+        n = n - 1
+    }
+    return first_chars(s, n)
+}
+
+fn join_lines(lines) {
+    let out = ""
+    let i = 0
+    while i < len(lines) {
+        if i > 0 { out = out + nl() }
+        out = out + lines[i]
+        i = i + 1
+    }
+    return out
+}
+
+// Split on newline; a trailing CR is dropped per line (CRLF input),
+// and one trailing newline does not produce a final empty line.
+// Empty text yields one empty line.
+fn split_lines(text) {
+    let lines = []
+    let cur = ""
+    let i = 0
+    while str.char_at(text, i) != "" {
+        let ch = str.char_at(text, i)
+        if ch == nl() {
+            lines.push(cur)
+            cur = ""
+        } else {
+            cur = cur + ch
+        }
+        i = i + 1
+    }
+    lines.push(cur)
+    if len(lines) > 1 && lines[len(lines) - 1] == "" {
+        let kept = []
+        let j = 0
+        while j < len(lines) - 1 {
+            kept.push(lines[j])
+            j = j + 1
+        }
+        lines = kept
+    }
+    let out = []
+    let k = 0
+    while k < len(lines) {
+        let line = lines[k]
+        let n = char_len(line)
+        if n > 0 && str.char_at(line, n - 1) == str.chr(13) {
+            line = first_chars(line, n - 1)
+        }
+        out.push(line)
+        k = k + 1
+    }
+    return out
+}
+
+fn upper_ch(ch) {
+    if ch == "" { return ch }
+    let c = conv.ord(ch)
+    if c >= 97 && c <= 122 { return str.chr(c - 32) }
+    return ch
+}
+
+fn banner_charset() {
+    return "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,!?' -:/"
+}
+
+
+// Block font: 5 rows, # strokes.
+fn block_font() {
+    let m = {}
+    m["A"] = [" ### ", "#   #", "#####", "#   #", "#   #"]
+    m["B"] = ["#### ", "#   #", "#### ", "#   #", "#### "]
+    m["C"] = [" ####", "#    ", "#    ", "#    ", " ####"]
+    m["D"] = ["#### ", "#   #", "#   #", "#   #", "#### "]
+    m["E"] = ["#####", "#    ", "#### ", "#    ", "#####"]
+    m["F"] = ["#####", "#    ", "#### ", "#    ", "#    "]
+    m["G"] = [" ####", "#    ", "#  ##", "#   #", " ####"]
+    m["H"] = ["#   #", "#   #", "#####", "#   #", "#   #"]
+    m["I"] = ["#####", "  #  ", "  #  ", "  #  ", "#####"]
+    m["J"] = ["#####", "    #", "    #", "#   #", " ### "]
+    m["K"] = ["#   #", "#  # ", "###  ", "#  # ", "#   #"]
+    m["L"] = ["#    ", "#    ", "#    ", "#    ", "#####"]
+    m["M"] = ["#   #", "## ##", "# # #", "#   #", "#   #"]
+    m["N"] = ["#   #", "##  #", "# # #", "#  ##", "#   #"]
+    m["O"] = [" ### ", "#   #", "#   #", "#   #", " ### "]
+    m["P"] = ["#### ", "#   #", "#### ", "#    ", "#    "]
+    m["Q"] = [" ### ", "#   #", "#   #", "#  # ", " ## #"]
+    m["R"] = ["#### ", "#   #", "#### ", "#  # ", "#   #"]
+    m["S"] = [" ####", "#    ", " ### ", "    #", "#### "]
+    m["T"] = ["#####", "  #  ", "  #  ", "  #  ", "  #  "]
+    m["U"] = ["#   #", "#   #", "#   #", "#   #", " ### "]
+    m["V"] = ["#   #", "#   #", "#   #", " # # ", "  #  "]
+    m["W"] = ["#   #", "#   #", "# # #", "## ##", "#   #"]
+    m["X"] = ["#   #", " # # ", "  #  ", " # # ", "#   #"]
+    m["Y"] = ["#   #", " # # ", "  #  ", "  #  ", "  #  "]
+    m["Z"] = ["#####", "    #", "   # ", "  #  ", "#####"]
+    m["0"] = [" ### ", "#  ##", "# # #", "##  #", " ### "]
+    m["1"] = ["  #  ", " ##  ", "  #  ", "  #  ", "#####"]
+    m["2"] = [" ### ", "#   #", "   # ", "  #  ", "#####"]
+    m["3"] = ["#### ", "    #", " ### ", "    #", "#### "]
+    m["4"] = ["   # ", "  ## ", " # # ", "#####", "   # "]
+    m["5"] = ["#####", "#    ", "#### ", "    #", "#### "]
+    m["6"] = [" ### ", "#    ", "#### ", "#   #", " ### "]
+    m["7"] = ["#####", "    #", "   # ", "  #  ", "  #  "]
+    m["8"] = [" ### ", "#   #", " ### ", "#   #", " ### "]
+    m["9"] = [" ### ", "#   #", " ####", "    #", " ### "]
+    m[" "] = ["   ", "   ", "   ", "   ", "   "]
+    m["."] = ["   ", "   ", "   ", "   ", " # "]
+    m[","] = ["   ", "   ", "   ", " # ", "#  "]
+    m["!"] = [" # ", " # ", " # ", "   ", " # "]
+    m["?"] = [" ### ", "#   #", "   # ", "     ", "  #  "]
+    m["'"] = [" # ", " # ", "   ", "   ", "   "]
+    m[" "] = ["   ", "   ", "   ", "   ", "   "]
+    m["-"] = ["     ", "     ", "#####", "     ", "     "]
+    m[":"] = ["   ", " # ", "   ", " # ", "   "]
+    m["/"] = ["    #", "   # ", "  #  ", " #   ", "#    "]
+    return m
+}
+
+// Mini font: 3 rows, _ | / \ strokes.
+fn mini_font() {
+    let m = {}
+    m["A"] = [" _ ", "|_|", "| |"]
+    m["B"] = ["|_ ", "|_)", "|_)"]
+    m["C"] = [" _ ", "|  ", "|_ "]
+    m["D"] = ["|\\ ", "| |", "|_/"]
+    m["E"] = ["___", "|_ ", "|__"]
+    m["F"] = ["___", "|_ ", "|  "]
+    m["G"] = [" __", "| _", "|_|"]
+    m["H"] = ["| |", "|_|", "| |"]
+    m["I"] = [" _ ", " | ", "_|_"]
+    m["J"] = ["__ ", "  |", "|_|"]
+    m["K"] = ["| /", "|< ", "| \\"]
+    m["L"] = ["|  ", "|  ", "|__"]
+    m["M"] = ["|\\/|", "|  |", "|  |"]
+    m["N"] = ["|\\ |", "| \\|", "|  |"]
+    m["O"] = [" _ ", "| |", "|_|"]
+    m["P"] = ["|_ ", "|_/", "|  "]
+    m["Q"] = [" _ ", "| |", "|_\\"]
+    m["R"] = ["|_ ", "|_/", "| \\"]
+    m["S"] = [" __", "|_ ", "__|"]
+    m["T"] = ["___", " | ", " | "]
+    m["U"] = ["| |", "| |", "|_|"]
+    m["V"] = ["\\  /", "\\  /", " \\/ "]
+    m["W"] = ["|   |", "| | |", "|_|_|"]
+    m["X"] = ["\\ /", " X ", "/ \\"]
+    m["Y"] = ["\\ /", " Y ", " | "]
+    m["Z"] = ["___", " / ", "/__"]
+    m["0"] = [" _ ", "|/|", "|_|"]
+    m["1"] = ["/| ", " | ", "_|_"]
+    m["2"] = [" _ ", " _/", "|__"]
+    m["3"] = ["__ ", " _|", "__|"]
+    m["4"] = ["| |", "|_|", "  |"]
+    m["5"] = ["|__", "|_ ", "__|"]
+    m["6"] = [" _ ", "|_ ", "|_|"]
+    m["7"] = ["___", "  /", " / "]
+    m["8"] = [" _ ", "|_|", "|_|"]
+    m["9"] = [" _ ", "|_|", " _|"]
+    m[" "] = ["   ", "   ", "   "]
+    m["."] = ["   ", "   ", " . "]
+    m[","] = ["   ", " , ", "/  "]
+    m["!"] = [" | ", " | ", " . "]
+    m["?"] = [" _ ", " _|", " . "]
+    m["'"] = [" ' ", "   ", "   "]
+    m[" "] = ["   ", "   ", "   "]
+    m["-"] = ["   ", "___", "   "]
+    m[":"] = [" . ", "   ", " . "]
+    m["/"] = ["  /", " / ", "/  "]
+    return m
+}
+
+fn glyph_width(rows) {
+    let w = 0
+    let i = 0
+    while i < len(rows) {
+        let n = char_len(rows[i])
+        if n > w { w = n }
+        i = i + 1
+    }
+    return w
+}
+
+pub fn ascii_banner(text, font) {
+    let glyphs = {}
+    let rows = 0
+    if font == "block" {
+        glyphs = block_font()
+        rows = 5
+    } else if font == "mini" {
+        glyphs = mini_font()
+        rows = 3
+    } else {
+        return "error: unknown font: " + font + " (try: block, mini)"
+    }
+    if text == "" { return "" }
+    let charset = banner_charset()
+    let out_lines = []
+    let r = 0
+    while r < rows {
+        let line = ""
+        let i = 0
+        while str.char_at(text, i) != "" {
+            let ch = upper_ch(str.char_at(text, i))
+            if str.index_of(charset, ch) < 0 { ch = "?" }
+            let glyph = glyphs[ch]
+            if i > 0 { line = line + " " }
+            line = line + pad_right_chars(glyph[r], glyph_width(glyph))
+            i = i + 1
+        }
+        out_lines.push(rtrim_spaces(line))
+        r = r + 1
+    }
+    return join_lines(out_lines)
+}
+
+// Push-built: bare mixed-shape array literals trip the type
+// checker's return-type merging on 0.13.0.
+fn box_chars(style) {
+    let c = []
+    if style == "ascii" {
+        c.push("+")
+        c.push("+")
+        c.push("+")
+        c.push("+")
+        c.push("-")
+        c.push("|")
+    } else if style == "rounded" {
+        c.push("╭")
+        c.push("╮")
+        c.push("╰")
+        c.push("╯")
+        c.push("─")
+        c.push("│")
+    } else if style == "double" {
+        c.push("╔")
+        c.push("╗")
+        c.push("╚")
+        c.push("╝")
+        c.push("═")
+        c.push("║")
+    } else if style == "heavy" {
+        c.push("┏")
+        c.push("┓")
+        c.push("┗")
+        c.push("┛")
+        c.push("━")
+        c.push("┃")
+    }
+    return c
+}
+
+pub fn ascii_box(text, style) {
+    let c = box_chars(style)
+    if len(c) == 0 {
+        return "error: unknown style: " + style + " (try: ascii, rounded, double, heavy)"
+    }
+    let lines = split_lines(text)
+    let width = 0
+    let i = 0
+    while i < len(lines) {
+        let n = char_len(lines[i])
+        if n > width { width = n }
+        i = i + 1
+    }
+    let bar = repeat_str(c[4], width + 2)
+    let out_lines = [c[0] + bar + c[1]]
+    let j = 0
+    while j < len(lines) {
+        out_lines.push(c[5] + " " + pad_right_chars(lines[j], width) + " " + c[5])
+        j = j + 1
+    }
+    out_lines.push(c[2] + bar + c[3])
+    return join_lines(out_lines)
+}
+
+pub fn ascii_rule(width, label) {
+    if label == "" {
+        if width < 1 { return "" }
+        return repeat_str("-", width)
+    }
+    let inner = " " + label + " "
+    let inner_len = char_len(inner)
+    if width < inner_len + 2 { return label }
+    let fill = width - inner_len
+    let left = fill / 2
+    let right = fill - left
+    return repeat_str("-", left) + inner + repeat_str("-", right)
+}
+
+fn sprites() {
+    let m = {}
+
+    m["cat"] = [" /\\_/\\", "( o.o )", " > ^ <"]
+    m["coffee"] = ["   ( (", "    ) )", "  _____", " |     |]", " |     |", "  \\___/"]
+    m["heart"] = ["  _  _", " / \\/ \\", " \\    /", "  \\  /", "   \\/"]
+    m["rocket"] = ["   /\\", "  /  \\", "  |  |", "  |__|", " /_\\/_\\", "   ||", "  /__\\"]
+    m["star"] = ["    *", "   ***", "*********", "  *****", " **   **", "*       *"]
+    return m
+}
+
+pub fn ascii_art_names() {
+    return ["cat", "coffee", "heart", "rocket", "star"]
+}
+
+pub fn ascii_art(name) {
+    let names = ascii_art_names()
+    let i = 0
+    while i < len(names) {
+        if names[i] == name {
+            return join_lines(sprites()[name])
+        }
+        i = i + 1
+    }
+    return "error: unknown art: " + name + " (try: cat, coffee, heart, rocket, star)"
+}

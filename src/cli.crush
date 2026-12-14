@@ -1,0 +1,238 @@
+// cli.crush -- ASCII art from the command line.
+//
+// Usage:
+//   cli.crush banner [--font block|mini] TEXT...
+//   cli.crush box [--style ascii|rounded|double|heavy] < text
+//   cli.crush rule WIDTH [LABEL...]
+//   cli.crush art NAME
+//   cli.crush art --list
+//   cli.crush --help
+//
+// Exit 0 on success, 1 on a usage error or an unknown
+// font/style/art name; the error is one "error: ..." line.
+// Capabilities: none. sys.args and io.read_line are ambient, so
+// the CLI needs no grants, same as the library.
+
+import ascii { ascii_banner, ascii_box, ascii_rule, ascii_art, ascii_art_names }
+
+fn usage() {
+    let nl = str.chr(10)
+    return "usage: cli.crush banner [--font block|mini] TEXT..." + nl + "       cli.crush box [--style ascii|rounded|double|heavy] < text" + nl + "       cli.crush rule WIDTH [LABEL...]" + nl + "       cli.crush art NAME" + nl + "       cli.crush art --list"
+}
+
+fn fail(msg) {
+    print(msg)
+    sys.exit(1)
+    return
+}
+
+fn is_error(s) {
+    return first_chars(s, 6) == "error:"
+}
+
+fn first_chars(s, k) {
+    let out = ""
+    let i = 0
+    while i < k {
+        let ch = str.char_at(s, i)
+        if ch == "" { return out }
+        out = out + ch
+        i = i + 1
+    }
+    return out
+}
+
+fn starts_with(s, prefix) {
+    return first_chars(s, char_len(prefix)) == prefix
+}
+
+fn char_len(s) {
+    let n = 0
+    while str.char_at(s, n) != "" {
+        n = n + 1
+    }
+    return n
+}
+
+fn drop_chars(s, k) {
+    let out = ""
+    let i = k
+    while str.char_at(s, i) != "" {
+        out = out + str.char_at(s, i)
+        i = i + 1
+    }
+    return out
+}
+
+fn join_args(args, start) {
+    let out = ""
+    let i = start
+    while i < len(args) {
+        if i > start { out = out + " " }
+        out = out + args[i]
+        i = i + 1
+    }
+    return out
+}
+
+// Non-negative integer, or -1 when the text is not all digits.
+fn parse_width(s) {
+    if s == "" { return -1 }
+    let n = 0
+    let i = 0
+    while str.char_at(s, i) != "" {
+        let c = conv.ord(str.char_at(s, i))
+        if c < 48 || c > 57 { return -1 }
+        n = n * 10 + (c - 48)
+        i = i + 1
+    }
+    return n
+}
+
+fn read_stdin() {
+    let text = ""
+    let line = io.read_line()
+    let first = true
+    while line != null {
+        if !first { text = text + str.chr(10) }
+        text = text + line
+        first = false
+        line = io.read_line()
+    }
+    return text
+}
+
+fn emit(result) {
+    if is_error(result) {
+        fail(result)
+        return
+    }
+    print(result)
+    return
+}
+
+fn cmd_banner(args) {
+    let font = "block"
+    let i = 1
+    let words = []
+    while i < len(args) {
+        let a = args[i]
+        if a == "--font" {
+            if i + 1 >= len(args) {
+                fail("error: --font needs a value (block or mini)")
+                return
+            }
+            font = args[i + 1]
+            i = i + 2
+        } else if starts_with(a, "--font=") {
+            font = drop_chars(a, 7)
+            i = i + 1
+        } else if starts_with(a, "--") {
+            fail("error: unknown option: " + a)
+            return
+        } else {
+            words.push(a)
+            i = i + 1
+        }
+    }
+    if len(words) == 0 {
+        fail("error: banner needs text")
+        return
+    }
+    emit(ascii_banner(join_args(words, 0), font))
+    return
+}
+
+fn cmd_box(args) {
+    let style = "ascii"
+    let i = 1
+    while i < len(args) {
+        let a = args[i]
+        if a == "--style" {
+            if i + 1 >= len(args) {
+                fail("error: --style needs a value (ascii, rounded, double or heavy)")
+                return
+            }
+            style = args[i + 1]
+            i = i + 2
+        } else if starts_with(a, "--style=") {
+            style = drop_chars(a, 8)
+            i = i + 1
+        } else {
+            fail("error: unknown argument: " + a)
+            return
+        }
+    }
+    emit(ascii_box(read_stdin(), style))
+    return
+}
+
+fn cmd_rule(args) {
+    if len(args) < 2 {
+        fail("error: rule needs a width")
+        return
+    }
+    let width = parse_width(args[1])
+    if width < 0 {
+        fail("error: width must be a non-negative integer: " + args[1])
+        return
+    }
+    print(ascii_rule(width, join_args(args, 2)))
+    return
+}
+
+fn cmd_art(args) {
+    if len(args) < 2 {
+        fail("error: art needs a name (or --list)")
+        return
+    }
+    if args[1] == "--list" {
+        let names = ascii_art_names()
+        let i = 0
+        while i < len(names) {
+            print(names[i])
+            i = i + 1
+        }
+        return
+    }
+    if len(args) > 2 {
+        fail("error: art takes one name")
+        return
+    }
+    emit(ascii_art(args[1]))
+    return
+}
+
+fn main() {
+    let args = sys.args()
+    if len(args) == 0 {
+        print(usage())
+        sys.exit(1)
+        return
+    }
+    let cmd = args[0]
+    if cmd == "--help" || cmd == "-h" || cmd == "help" {
+        print(usage())
+        return
+    }
+    if cmd == "banner" {
+        cmd_banner(args)
+        return
+    }
+    if cmd == "box" {
+        cmd_box(args)
+        return
+    }
+    if cmd == "rule" {
+        cmd_rule(args)
+        return
+    }
+    if cmd == "art" {
+        cmd_art(args)
+        return
+    }
+    print("error: unknown command: " + cmd)
+    print(usage())
+    sys.exit(1)
+    return
+}
